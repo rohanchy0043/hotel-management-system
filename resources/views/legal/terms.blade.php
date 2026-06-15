@@ -1,0 +1,6 @@
+@extends('layouts.site')
+@section('title', 'Terms — StayEase')
+@section('header_style', 'position:absolute;color:var(--ink)')
+@section('content')
+<main class="page-shell"><article class="container" style="max-width:760px"><p class="eyebrow">StayEase · Your reservation</p><h1 style="font:400 48px var(--serif)">Terms of stay</h1><p>Submitting a reservation creates a pending request. It is not confirmed until the hotel accepts it. The price and taxes shown are based on the room rate and the tax setting configured by the hotel.</p><h2 style="font:400 27px var(--serif);margin-top:32px">Payment and changes</h2><p>Payment is collected by the hotel using the method agreed with staff. This website does not process online payments. Eligible pending or confirmed reservations can be cancelled from your account before check-in; contact the hotel for changes outside that window.</p><h2 style="font:400 27px var(--serif);margin-top:32px">Hotel configuration</h2><p>Cancellation terms, local taxes, contact details and any additional conditions should be configured and reviewed by the hotel operator before launch. Please <a class="text-link" href="{{ route('home') }}#contact">get in touch</a> if you have a question.</p></article></main>
+@endsection

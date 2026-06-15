@@ -1,0 +1,406 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\ReservationConfirmation;
+use App\Mail\BookingLookupVerification;
+use App\Models\Reservation;
+use App\Models\Role;
+use App\Models\Room;
+use App\Models\User;
+use App\Services\BookingService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class BookingFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+    }
+
+    public function test_landing_page_and_room_search_use_seeded_inventory(): void
+    {
+        $this->get(route('home'))->assertOk()->assertSee('A little room');
+        $this->get(route('rooms.index'))
+            ->assertOk()
+            ->assertSee('Courtyard Deluxe')
+            ->assertSee('Garden Suite')
+            ->assertSee('Choose room dates');
+    }
+
+    public function test_guest_can_create_a_booking_and_receive_a_confirmation_email(): void
+    {
+        Mail::fake();
+        $guest = $this->guest();
+        $room = Room::firstOrFail();
+        $checkIn = today()->addDays(14)->toDateString();
+        $checkOut = today()->addDays(16)->toDateString();
+
+        $this->actingAs($guest)->post(route('bookings.store'), [
+            'room_id' => $room->id,
+            'check_in' => $checkIn,
+            'check_out' => $checkOut,
+            'guests' => 2,
+        ])->assertRedirect(route('account.show'));
+
+        $reservation = Reservation::firstOrFail();
+        $this->assertSame(2, $reservation->nights);
+        $this->assertSame('pending', $reservation->status);
+        $this->assertSame(319.0, (float) $reservation->total);
+        $this->assertNotNull($reservation->invoice);
+        Mail::assertSent(ReservationConfirmation::class);
+        Mail::assertSent(ReservationConfirmation::class, fn ($mail) => $mail->hasTo($guest->email));
+        $this->actingAs($guest)->get(route('invoices.download', $reservation->invoice->number))
+            ->assertDownload($reservation->invoice->number.'.pdf');
+    }
+
+    public function test_customer_can_book_without_an_account_and_verify_booking_lookup_by_email(): void
+    {
+        Mail::fake();
+        $room = Room::firstOrFail();
+        $checkIn = today()->addDays(18)->toDateString();
+        $checkOut = today()->addDays(20)->toDateString();
+        $email = 'walk-in@example.com';
+
+        $this->post(route('bookings.store'), [
+            'room_id' => $room->id,
+            'check_in' => $checkIn,
+            'check_out' => $checkOut,
+            'guests' => 2,
+            'guest_name' => 'Walk In',
+            'guest_email' => $email,
+            'guest_phone' => '+977 555 0100',
+        ])->assertRedirect(route('bookings.lookup'));
+
+        $reservation = Reservation::firstOrFail();
+        $this->assertNull($reservation->user_id);
+        $this->assertSame('Walk In', $reservation->guest_name);
+        $this->assertSame($email, $reservation->guest_email);
+        Mail::assertSent(ReservationConfirmation::class, fn ($mail) => $mail->hasTo($email));
+
+        $this->post(route('bookings.lookup.send'), [
+            'reference' => strtolower($reservation->reference),
+            'email' => $email,
+        ])->assertRedirect(route('bookings.lookup'));
+        $verificationUrl = null;
+        Mail::assertSent(BookingLookupVerification::class, function ($mail) use (&$verificationUrl, $email): bool {
+            $verificationUrl = $mail->verificationUrl;
+
+            return $mail->hasTo($email) && str_contains($mail->verificationUrl, hash('sha256', $email));
+        });
+
+        $this->get($verificationUrl)
+            ->assertOk()
+            ->assertSee($reservation->reference)
+            ->assertSee($room->name);
+
+        $this->get(route('bookings.lookup.show', [
+            'reference' => $reservation->reference,
+            'emailHash' => hash('sha256', $email),
+        ]))->assertForbidden();
+    }
+
+    public function test_booking_lookup_does_not_send_a_link_for_a_wrong_email_and_links_expire(): void
+    {
+        Mail::fake();
+        $user = $this->guest('lookup-owner@example.com');
+        $reservation = app(BookingService::class)->create(
+            $user,
+            Room::firstOrFail()->id,
+            today()->addDays(22)->toDateString(),
+            today()->addDays(24)->toDateString(),
+            1,
+        );
+
+        $this->post(route('bookings.lookup.send'), [
+            'reference' => $reservation->reference,
+            'email' => 'wrong@example.com',
+        ])->assertRedirect(route('bookings.lookup'));
+        Mail::assertNothingSent();
+
+        $expiredUrl = URL::temporarySignedRoute(
+            'bookings.lookup.show',
+            now()->subMinute(),
+            [
+                'reference' => $reservation->reference,
+                'emailHash' => hash('sha256', 'lookup-owner@example.com'),
+            ],
+        );
+        $this->get($expiredUrl)->assertForbidden();
+    }
+
+    public function test_booking_service_rejects_an_overlapping_reservation(): void
+    {
+        $guest = $this->guest();
+        $room = Room::firstOrFail();
+        $checkIn = today()->addDays(20)->toDateString();
+        $checkOut = today()->addDays(23)->toDateString();
+        $service = app(BookingService::class);
+
+        $service->create($guest, $room->id, $checkIn, $checkOut, 2);
+
+        try {
+            $service->create($guest, $room->id, $checkIn, $checkOut, 1);
+            $this->fail('An overlapping room reservation should be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('room', $exception->errors());
+        }
+    }
+
+    public function test_rooms_under_housekeeping_are_not_available_for_same_day_arrival(): void
+    {
+        $room = Room::firstOrFail();
+        $room->update(['status' => 'cleaning']);
+
+        $this->get(route('rooms.index', [
+            'check_in' => today()->toDateString(),
+            'check_out' => today()->addDay()->toDateString(),
+            'guests' => 1,
+        ]))->assertOk()->assertDontSee('Courtyard Deluxe');
+
+        $guest = $this->guest();
+        try {
+            app(BookingService::class)->create(
+                $guest,
+                $room->id,
+                today()->toDateString(),
+                today()->addDay()->toDateString(),
+                1,
+            );
+            $this->fail('A room being cleaned must not be booked for a same-day arrival.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('room', $exception->errors());
+        }
+    }
+
+    public function test_guest_cannot_cancel_another_guests_reservation(): void
+    {
+        $owner = $this->guest('owner@example.com');
+        $other = $this->guest('other@example.com');
+        $reservation = app(BookingService::class)->create(
+            $owner,
+            Room::firstOrFail()->id,
+            today()->addDays(30)->toDateString(),
+            today()->addDays(32)->toDateString(),
+            1,
+        );
+
+        $this->actingAs($other)->post(route('bookings.cancel', $reservation->reference))->assertNotFound();
+        $this->assertSame('pending', $reservation->fresh()->status);
+    }
+
+    public function test_guest_can_cancel_an_owned_upcoming_reservation(): void
+    {
+        $guest = $this->guest();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->addDays(35)->toDateString(),
+            today()->addDays(37)->toDateString(),
+            1,
+        );
+
+        $this->actingAs($guest)->post(route('bookings.cancel', $reservation->reference))
+            ->assertRedirect(route('account.show'));
+        $this->assertSame('cancelled', $reservation->fresh()->status);
+    }
+
+    public function test_date_search_excludes_booked_rooms_and_booking_preview_is_available(): void
+    {
+        $guest = $this->guest();
+        $room = Room::firstOrFail();
+        $checkIn = today()->addDays(40)->toDateString();
+        $checkOut = today()->addDays(42)->toDateString();
+        app(BookingService::class)->create($guest, $room->id, $checkIn, $checkOut, 1);
+
+        $this->get(route('rooms.index', ['check_in' => $checkIn, 'check_out' => $checkOut, 'guests' => 1]))
+            ->assertOk()
+            ->assertDontSee('Courtyard Deluxe')
+            ->assertSee('Garden Suite')
+            ->assertSee('Reserve these dates');
+
+        $reviewDetails = [
+            'room' => $room->id,
+            'check_in' => today()->addDays(50)->toDateString(),
+            'check_out' => today()->addDays(52)->toDateString(),
+            'guests' => 1,
+        ];
+
+        $this->get(route('bookings.create', $reviewDetails))->assertOk()
+            ->assertSee('Confirm reservation')
+            ->assertSee('1 guest')
+            ->assertSee('$319.00');
+        $this->actingAs($guest)->get(route('bookings.create', $reviewDetails))->assertOk()
+            ->assertSee('Confirm reservation')
+            ->assertSee('$319.00');
+    }
+
+    public function test_admin_can_record_payment_check_in_and_check_out(): void
+    {
+        $guest = $this->guest();
+        $admin = User::factory()->create(['email' => 'admin@example.com']);
+        $admin->role()->associate(Role::where('slug', 'admin')->firstOrFail());
+        $admin->save();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->toDateString(),
+            today()->addDay()->toDateString(),
+            1,
+        );
+
+        $this->actingAs($admin)->post(route('admin.reservations.payment', $reservation), [
+            'amount' => $reservation->total,
+            'method' => 'cash',
+        ])->assertRedirect();
+        $this->patch(route('admin.reservations.update', $reservation), ['status' => 'confirmed'])->assertRedirect();
+        $this->patch(route('admin.reservations.update', $reservation), ['status' => 'checked_in'])->assertRedirect();
+        $this->patch(route('admin.reservations.update', $reservation), ['status' => 'checked_out'])->assertRedirect();
+
+        $this->assertSame('checked_out', $reservation->fresh()->status);
+        $this->assertSame('cleaning', $reservation->room->fresh()->status);
+        $this->assertDatabaseHas('housekeeping_tasks', ['room_id' => $reservation->room_id, 'status' => 'pending']);
+    }
+
+    public function test_guest_cannot_access_administration_but_admin_can(): void
+    {
+        $guest = $this->guest();
+        $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+        $this->actingAs($guest)->get(route('admin.dashboard'))->assertForbidden();
+
+        $admin = User::factory()->create(['email' => 'dashboard-admin@example.com']);
+        $admin->role()->associate(Role::where('slug', 'admin')->firstOrFail());
+        $admin->save();
+        $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->assertSee('Front desk overview');
+    }
+
+    public function test_reservation_calendar_and_reports_use_real_reservation_records(): void
+    {
+        $guest = $this->guest();
+        $checkIn = today()->addDays(3)->toDateString();
+        $checkOut = today()->addDays(5)->toDateString();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            $checkIn,
+            $checkOut,
+            1,
+        );
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.calendar.events', ['start' => today()->toDateString(), 'end' => today()->addDays(10)->toDateString()]))
+            ->assertOk()
+            ->assertJsonFragment(['id' => $reservation->id, 'start' => $checkIn, 'end' => $checkOut]);
+
+        $range = ['from' => $checkIn, 'to' => $checkOut];
+        $this->get(route('admin.reports.index', $range))->assertOk()->assertSee($reservation->reference);
+        $this->get(route('admin.reports.csv', $range))->assertDownload('stayease-reservations-'.$checkIn.'-'.$checkOut.'.csv');
+        $this->get(route('admin.reports.pdf', $range))->assertDownload('stayease-report-'.$checkIn.'-'.$checkOut.'.pdf');
+    }
+
+    public function test_admin_can_assign_staff_roles_and_manage_guest_notes(): void
+    {
+        $guest = $this->guest('stays@example.com');
+        app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->addDays(60)->toDateString(),
+            today()->addDays(62)->toDateString(),
+            1,
+        );
+        $admin = $this->admin();
+        $staff = User::factory()->create(['email' => 'reception@example.com']);
+
+        $this->actingAs($admin)->get(route('admin.guests.index'))->assertOk()->assertSee($guest->name);
+        $this->patch(route('admin.guests.notes.update', $guest), ['notes' => 'Prefers a quiet room.'])->assertRedirect();
+        $this->assertDatabaseHas('guests', ['user_id' => $guest->id, 'notes' => 'Prefers a quiet room.']);
+
+        $this->patch(route('admin.staff.role.update', $staff), [
+            'role_id' => Role::where('slug', 'receptionist')->value('id'),
+        ])->assertRedirect();
+        $this->assertSame('receptionist', $staff->fresh()->role->slug);
+    }
+
+    public function test_only_admin_can_create_staff_accounts_and_new_staff_must_verify_email(): void
+    {
+        Notification::fake();
+        $admin = $this->admin();
+        $role = Role::where('slug', 'receptionist')->firstOrFail();
+
+        $this->actingAs($admin)->post(route('admin.staff.store'), [
+            'name' => 'New Receptionist',
+            'email' => 'new-receptionist@example.com',
+            'phone' => '+977 555 0101',
+            'role_id' => $role->id,
+        ])->assertRedirect();
+
+        $staff = User::where('email', 'new-receptionist@example.com')->firstOrFail();
+        $this->assertSame('receptionist', $staff->role->slug);
+        $this->assertNull($staff->email_verified_at);
+        Notification::assertSentTo($staff, \Illuminate\Auth\Notifications\VerifyEmail::class);
+        Notification::assertSentTo($staff, \Illuminate\Auth\Notifications\ResetPassword::class);
+
+        $this->actingAs($staff)->get(route('admin.dashboard'))->assertRedirect(route('verification.notice'));
+
+        $guest = $this->guest('no-staff@example.com');
+        $this->actingAs($guest)->post(route('admin.staff.store'), [
+            'name' => 'Unauthorized',
+            'email' => 'unauthorized-staff@example.com',
+            'role_id' => $role->id,
+        ])->assertForbidden();
+    }
+
+    public function test_front_desk_can_create_a_reservation_for_a_guest(): void
+    {
+        Mail::fake();
+        $guest = $this->guest('walkin@example.com');
+        $admin = $this->admin();
+        $room = Room::firstOrFail();
+        $checkIn = today()->addDays(70)->toDateString();
+        $checkOut = today()->addDays(72)->toDateString();
+
+        $this->actingAs($admin)->post(route('admin.reservations.store'), [
+            'user_id' => $guest->id,
+            'room_id' => $room->id,
+            'check_in' => $checkIn,
+            'check_out' => $checkOut,
+            'guests' => 1,
+        ])->assertRedirect(route('admin.reservations.index'));
+
+        $reservation = Reservation::firstOrFail();
+        $this->assertSame($guest->id, $reservation->user_id);
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => $admin->id,
+            'subject_type' => Reservation::class,
+            'subject_id' => $reservation->id,
+        ]);
+        Mail::assertSent(ReservationConfirmation::class);
+    }
+
+    private function guest(string $email = 'guest@example.com'): User
+    {
+        $user = User::factory()->create(['email' => $email]);
+        $user->role()->associate(Role::where('slug', 'guest')->firstOrFail());
+        $user->save();
+
+        return $user;
+    }
+
+    private function admin(): User
+    {
+        $admin = User::factory()->create(['email' => 'admin@example.com']);
+        $admin->role()->associate(Role::where('slug', 'admin')->firstOrFail());
+        $admin->save();
+
+        return $admin;
+    }
+}
