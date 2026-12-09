@@ -9,8 +9,9 @@ use App\Models\Room;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
@@ -31,8 +32,12 @@ class ReportController extends Controller
             'revenue' => $payments->sum('amount'),
             'cancellations' => $reservations->where('status', 'cancelled')->count(),
             'roomPerformance' => Room::with('type')
-                ->withCount(['reservations' => fn ($query) => $query->whereBetween('check_in', [$from, $to])])
-                ->withSum(['reservations as booked_value' => fn ($query) => $query->whereBetween('check_in', [$from, $to])], 'total')
+                ->withCount(['reservations' => fn ($query) => $query
+                    ->whereBetween('check_in', [$from, $to])
+                    ->whereNotIn('status', ['cancelled', 'no_show'])])
+                ->withSum(['reservations as booked_value' => fn ($query) => $query
+                    ->whereBetween('check_in', [$from, $to])
+                    ->whereNotIn('status', ['cancelled', 'no_show'])], 'total')
                 ->orderByDesc('reservations_count')->get(),
         ]);
     }
@@ -90,7 +95,7 @@ class ReportController extends Controller
         $from = Carbon::parse($data['from'] ?? today()->subDays(30)->toDateString())->startOfDay();
         $to = Carbon::parse($data['to'] ?? today()->toDateString())->endOfDay();
         if ($from->gt($to)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['to' => 'The report end date must be on or after the start date.']);
+            throw ValidationException::withMessages(['to' => 'The report end date must be on or after the start date.']);
         }
 
         return [

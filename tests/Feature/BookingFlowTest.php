@@ -404,6 +404,49 @@ class BookingFlowTest extends TestCase
         $this->get(route('admin.reports.pdf', $range))->assertDownload('stayease-report-'.$checkIn.'-'.$checkOut.'.pdf');
     }
 
+    public function test_room_performance_excludes_cancelled_and_no_show_reservations(): void
+    {
+        $guest = $this->guest();
+        $room = Room::firstOrFail();
+        $cancelledReservation = app(BookingService::class)->create(
+            $guest,
+            $room->id,
+            today()->addDays(12)->toDateString(),
+            today()->addDays(13)->toDateString(),
+            1,
+        );
+        $cancelledReservation->update(['status' => 'cancelled']);
+        $noShowReservation = app(BookingService::class)->create(
+            $guest,
+            $room->id,
+            today()->addDays(15)->toDateString(),
+            today()->addDays(16)->toDateString(),
+            1,
+        );
+        $noShowReservation->update(['status' => 'no_show']);
+        $activeReservation = app(BookingService::class)->create(
+            $guest,
+            $room->id,
+            today()->addDays(20)->toDateString(),
+            today()->addDays(21)->toDateString(),
+            1,
+        );
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.reports.index', [
+                'from' => today()->addDays(10)->toDateString(),
+                'to' => today()->addDays(30)->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertViewHas('roomPerformance', function ($roomPerformance) use ($room, $activeReservation): bool {
+                $reportedRoom = $roomPerformance->firstWhere('id', $room->id);
+
+                return $reportedRoom !== null
+                    && $reportedRoom->reservations_count === 1
+                    && (float) $reportedRoom->booked_value === (float) $activeReservation->total;
+            });
+    }
+
     public function test_admin_can_assign_staff_roles_and_manage_guest_notes(): void
     {
         $guest = $this->guest('stays@example.com');
