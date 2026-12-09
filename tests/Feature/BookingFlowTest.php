@@ -421,6 +421,19 @@ class BookingFlowTest extends TestCase
         $this->assertSame('cleaning', $room->fresh()->status);
     }
 
+    public function test_dashboard_occupancy_excludes_rooms_out_of_service(): void
+    {
+        $rooms = Room::orderBy('id')->take(3)->get();
+        $rooms[0]->update(['status' => 'occupied']);
+        $rooms[1]->update(['status' => 'maintenance']);
+        $rooms[2]->update(['status' => 'out_of_service']);
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertViewHas('occupancy', 100);
+    }
+
     public function test_guest_cannot_access_administration_but_admin_can(): void
     {
         $guest = $this->guest();

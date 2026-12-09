@@ -51,11 +51,15 @@ class DashboardController extends Controller
     {
         $today = today()->toDateString();
         $monthStart = now()->startOfMonth();
+        $operationalRooms = Room::where('is_active', true)
+            ->whereNotIn('status', ['maintenance', 'out_of_service'])
+            ->count();
+        $occupiedRooms = Room::where('is_active', true)->where('status', 'occupied')->count();
 
         return view('admin.dashboard', [
             'rooms' => Room::where('is_active', true)->count(),
             'available' => Room::availableFor($today, today()->addDay()->toDateString())->count(),
-            'occupied' => Room::where('status', 'occupied')->count(),
+            'occupied' => $occupiedRooms,
             'reserved' => Reservation::whereDate('check_in', '<=', $today)
                 ->whereDate('check_out', '>', $today)
                 ->whereIn('status', ['pending', 'confirmed'])->count(),
@@ -69,9 +73,7 @@ class DashboardController extends Controller
                 ->get()
                 ->filter(fn (Reservation $reservation) => $reservation->payments->where('status', 'paid')->sum('amount') < (float) $reservation->total)
                 ->count(),
-            'occupancy' => (int) round(
-                Room::where('status', 'occupied')->count() / max(Room::where('is_active', true)->count(), 1) * 100,
-            ),
+            'occupancy' => (int) round($occupiedRooms / max($operationalRooms, 1) * 100),
             'chartLabels' => collect(range(5, 0))->map(fn ($offset) => now()->subMonths($offset)->format('M'))->values(),
             'chartValues' => collect(range(5, 0))->map(fn ($offset) => (float) DB::table('payments')
                 ->where('status', 'paid')
