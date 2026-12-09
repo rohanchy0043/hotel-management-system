@@ -15,7 +15,7 @@ class AccountController extends Controller
     {
         return view('account.show', [
             'user' => $request->user(),
-            'reservations' => $request->user()->reservations()->with(['room.type', 'payments', 'invoice', 'review'])->latest()->get(),
+            'reservations' => $request->user()->reservations()->with(['room.type', 'payments', 'invoice', 'review'])->latest()->paginate(10)->withQueryString(),
         ]);
     }
 

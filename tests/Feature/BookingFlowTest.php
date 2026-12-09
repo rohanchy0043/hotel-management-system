@@ -285,6 +285,32 @@ class BookingFlowTest extends TestCase
             ->assertSee('Balance due $219.00');
     }
 
+    public function test_guest_account_paginates_reservation_history(): void
+    {
+        $guest = $this->guest('history@example.com');
+        $room = Room::firstOrFail();
+        $bookings = app(BookingService::class);
+        for ($offset = 0; $offset < 11; $offset++) {
+            $checkInOffset = 100 + ($offset * 2);
+            $bookings->create(
+                $guest,
+                $room->id,
+                today()->addDays($checkInOffset)->toDateString(),
+                today()->addDays($checkInOffset + 1)->toDateString(),
+                1,
+            );
+        }
+
+        $this->actingAs($guest)
+            ->get(route('account.show'))
+            ->assertOk()
+            ->assertViewHas('reservations', fn ($reservations): bool => $reservations->count() === 10 && $reservations->hasMorePages());
+
+        $this->get(route('account.show', ['page' => 2]))
+            ->assertOk()
+            ->assertViewHas('reservations', fn ($reservations): bool => $reservations->count() === 1 && ! $reservations->hasMorePages());
+    }
+
     public function test_guest_can_download_only_their_own_paid_payment_receipt(): void
     {
         $guest = $this->guest('receipt-owner@example.com');

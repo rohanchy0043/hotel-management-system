@@ -26,6 +26,7 @@
                 <div class="booking-panel"><h2>No reservations just yet.</h2><p>Your next unhurried stay is a few clicks away.</p><a class="button" href="{{ route('rooms.index') }}">Explore our rooms</a></div>
             @endforelse
         </div>
+        {{ $reservations->links('pagination::simple-tailwind') }}
     </div>
 </main>
 @endsection
