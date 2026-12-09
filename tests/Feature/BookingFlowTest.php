@@ -2,13 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Mail\ReservationConfirmation;
 use App\Mail\BookingLookupVerification;
+use App\Mail\ReservationConfirmation;
 use App\Models\Reservation;
 use App\Models\Role;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\BookingService;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -270,6 +272,31 @@ class BookingFlowTest extends TestCase
         $this->assertDatabaseHas('housekeeping_tasks', ['room_id' => $reservation->room_id, 'status' => 'pending']);
     }
 
+    public function test_admin_cannot_check_in_a_guest_while_the_assigned_room_is_being_cleaned(): void
+    {
+        $guest = $this->guest();
+        $admin = $this->admin();
+        $room = Room::firstOrFail();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            $room->id,
+            today()->toDateString(),
+            today()->addDay()->toDateString(),
+            1,
+        );
+        $room->update(['status' => 'cleaning']);
+        $reservation->update(['status' => 'confirmed']);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.reservations.update', $reservation), ['status' => 'checked_in'])
+            ->assertSessionHasErrors([
+                'status' => 'The assigned room must be available or reserved before check-in.',
+            ]);
+
+        $this->assertSame('confirmed', $reservation->fresh()->status);
+        $this->assertSame('cleaning', $room->fresh()->status);
+    }
+
     public function test_guest_cannot_access_administration_but_admin_can(): void
     {
         $guest = $this->guest();
@@ -346,8 +373,8 @@ class BookingFlowTest extends TestCase
         $staff = User::where('email', 'new-receptionist@example.com')->firstOrFail();
         $this->assertSame('receptionist', $staff->role->slug);
         $this->assertNull($staff->email_verified_at);
-        Notification::assertSentTo($staff, \Illuminate\Auth\Notifications\VerifyEmail::class);
-        Notification::assertSentTo($staff, \Illuminate\Auth\Notifications\ResetPassword::class);
+        Notification::assertSentTo($staff, VerifyEmail::class);
+        Notification::assertSentTo($staff, ResetPassword::class);
 
         $this->actingAs($staff)->get(route('admin.dashboard'))->assertRedirect(route('verification.notice'));
 

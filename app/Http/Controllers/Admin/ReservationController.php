@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\ActivityLog;
 use App\Mail\ReservationConfirmation;
+use App\Models\ActivityLog;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Room;
@@ -95,8 +95,8 @@ class ReservationController extends Controller
             if ($status === 'checked_in' && $reservation->check_in->isFuture()) {
                 throw ValidationException::withMessages(['status' => 'The guest check-in date has not started yet.']);
             }
-            if ($status === 'checked_in' && in_array($reservation->room->status, ['maintenance', 'out_of_service'], true)) {
-                throw ValidationException::withMessages(['status' => 'The assigned room is not operational.']);
+            if ($status === 'checked_in' && ! in_array($reservation->room->status, ['available', 'reserved'], true)) {
+                throw ValidationException::withMessages(['status' => 'The assigned room must be available or reserved before check-in.']);
             }
             if ($status === 'checked_out') {
                 $paid = $reservation->payments()->where('status', 'paid')->sum('amount');
