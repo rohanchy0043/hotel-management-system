@@ -86,7 +86,7 @@ class RoomController extends Controller
             'description' => ['nullable', 'string', 'max:3000'],
             'capacity' => ['required', 'integer', 'min:1', 'max:20'],
             'bed_type' => ['required', 'string', 'max:60'],
-            'price_per_night' => ['required', 'numeric', 'gt:0'],
+            'price_per_night' => ['required', 'numeric', 'decimal:0,2', 'gt:0'],
             'status' => ['required', 'in:available,occupied,reserved,cleaning,maintenance,out_of_service'],
             'is_active' => ['nullable', 'boolean'],
             'cover_image' => ['nullable', 'image', 'max:5120'],
