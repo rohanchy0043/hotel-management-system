@@ -44,12 +44,12 @@ class HousekeepingController extends Controller
                 throw ValidationException::withMessages(['assigned_to' => 'Choose a housekeeping team member.']);
             }
         }
-        if ($request->user()->hasRole('housekeeping') && $task->assigned_to !== $request->user()->id) {
-            abort(403);
-        }
-
         DB::transaction(function () use ($request, $task, $data) {
             $lockedTask = HousekeepingTask::with('room')->lockForUpdate()->findOrFail($task->id);
+            if ($request->user()->hasRole('housekeeping') && $lockedTask->assigned_to !== $request->user()->id) {
+                abort(403);
+            }
+
             $updates = [
                 'status' => $data['status'],
                 'completed_at' => $data['status'] === 'completed' ? now() : null,
