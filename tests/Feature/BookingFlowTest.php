@@ -285,6 +285,58 @@ class BookingFlowTest extends TestCase
             ->assertSee('Balance due $219.00');
     }
 
+    public function test_guest_can_download_only_their_own_paid_payment_receipt(): void
+    {
+        $guest = $this->guest('receipt-owner@example.com');
+        $otherGuest = $this->guest('other-receipt-owner@example.com');
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->addDays(11)->toDateString(),
+            today()->addDays(12)->toDateString(),
+            1,
+        );
+        $payment = Payment::create([
+            'reservation_id' => $reservation->id,
+            'reference' => 'PAY-RECEIPT-001',
+            'amount' => 100,
+            'method' => 'cash',
+            'status' => 'paid',
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($guest)
+            ->get(route('payments.receipt', $payment))
+            ->assertDownload('PAY-RECEIPT-001.pdf');
+
+        $this->actingAs($otherGuest)
+            ->get(route('payments.receipt', $payment))
+            ->assertNotFound();
+    }
+
+    public function test_guest_cannot_download_a_receipt_for_an_unpaid_payment(): void
+    {
+        $guest = $this->guest('unpaid-receipt@example.com');
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->addDays(13)->toDateString(),
+            today()->addDays(14)->toDateString(),
+            1,
+        );
+        $payment = Payment::create([
+            'reservation_id' => $reservation->id,
+            'reference' => 'PAY-RECEIPT-PENDING',
+            'amount' => 100,
+            'method' => 'cash',
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($guest)
+            ->get(route('payments.receipt', $payment))
+            ->assertNotFound();
+    }
+
     public function test_date_search_excludes_booked_rooms_and_booking_preview_is_available(): void
     {
         $guest = $this->guest();
@@ -333,6 +385,8 @@ class BookingFlowTest extends TestCase
             'amount' => $reservation->total,
             'method' => 'cash',
         ])->assertRedirect();
+        $payment = $reservation->payments()->firstOrFail();
+        $this->get(route('payments.receipt', $payment))->assertDownload($payment->reference.'.pdf');
         $this->patch(route('admin.reservations.update', $reservation), ['status' => 'confirmed'])->assertRedirect();
         $this->patch(route('admin.reservations.update', $reservation), ['status' => 'checked_in'])->assertRedirect();
         $this->patch(route('admin.reservations.update', $reservation), ['status' => 'checked_out'])->assertRedirect();

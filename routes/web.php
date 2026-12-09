@@ -1,20 +1,21 @@
 <?php
 
 use App\Http\Controllers\AccountController;
-use App\Http\Controllers\BookingController;
-use App\Http\Controllers\BookingLookupController;
-use App\Http\Controllers\HomeController;
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\RoomController;
-use App\Http\Controllers\ContactController;
-use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
-use App\Http\Controllers\Admin\ReservationController as AdminReservationController;
-use App\Http\Controllers\Admin\RoomController as AdminRoomController;
+use App\Http\Controllers\Admin\GuestController;
 use App\Http\Controllers\Admin\HousekeepingController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\ReservationController as AdminReservationController;
+use App\Http\Controllers\Admin\RoomController as AdminRoomController;
 use App\Http\Controllers\Admin\StaffController;
-use App\Http\Controllers\Admin\GuestController;
+use App\Http\Controllers\BookingController;
+use App\Http\Controllers\BookingLookupController;
+use App\Http\Controllers\ContactController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PaymentReceiptController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\RoomController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
@@ -39,6 +40,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/bookings/{reference}/cancel', [BookingController::class, 'cancel'])->name('bookings.cancel');
     Route::get('/invoices/{number}', [AccountController::class, 'invoice'])->name('invoices.download');
     Route::post('/reviews', [ReviewController::class, 'store'])->name('reviews.store');
+    Route::get('/payments/{payment}/receipt', PaymentReceiptController::class)->name('payments.receipt');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

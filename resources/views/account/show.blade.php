@@ -20,7 +20,7 @@
                             <form method="POST" action="{{ route('reviews.store') }}" style="display:flex;gap:8px;align-items:center">@csrf<input type="hidden" name="reservation_id" value="{{ $reservation->id }}"><select name="rating" required aria-label="Rating"><option value="">Rating</option>@for($i=5;$i>=1;$i--)<option value="{{ $i }}">{{ $i }} stars</option>@endfor</select><input name="body" placeholder="Share a few words (20+ characters)" minlength="20" maxlength="1500" required><button type="submit">Submit review</button></form>
                         @endif
                     </div>
-                    @if ($reservation->payments->isNotEmpty())<p style="margin:12px 0 0;color:var(--muted);font-size:11px">Payments: @foreach($reservation->payments as $payment){{ strtoupper($payment->method) }} ${{ number_format($payment->amount,2) }} ({{ $payment->status }})@if(!$loop->last), @endif @endforeach</p>@endif
+                    @if ($reservation->payments->isNotEmpty())<p style="margin:12px 0 0;color:var(--muted);font-size:11px">Payments: @foreach($reservation->payments as $payment){{ strtoupper($payment->method) }} ${{ number_format($payment->amount,2) }} ({{ $payment->status }})@if($payment->status === 'paid') · <a class="text-link" href="{{ route('payments.receipt', $payment) }}">Receipt</a>@endif @if(!$loop->last), @endif @endforeach</p>@endif
                 </article>
             @empty
                 <div class="booking-panel"><h2>No reservations just yet.</h2><p>Your next unhurried stay is a few clicks away.</p><a class="button" href="{{ route('rooms.index') }}">Explore our rooms</a></div>
