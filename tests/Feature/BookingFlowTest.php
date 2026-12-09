@@ -514,6 +514,47 @@ class BookingFlowTest extends TestCase
             });
     }
 
+    public function test_admin_can_filter_reservations_by_arrival_date(): void
+    {
+        $guest = $this->guest();
+        $room = Room::firstOrFail();
+        $included = app(BookingService::class)->create(
+            $guest,
+            $room->id,
+            today()->addDays(101)->toDateString(),
+            today()->addDays(102)->toDateString(),
+            1,
+        );
+        $excluded = app(BookingService::class)->create(
+            $guest,
+            $room->id,
+            today()->addDays(110)->toDateString(),
+            today()->addDays(111)->toDateString(),
+            1,
+        );
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.reservations.index', [
+                'from' => today()->addDays(100)->toDateString(),
+                'to' => today()->addDays(105)->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertSee($included->reference)
+            ->assertDontSee($excluded->reference);
+    }
+
+    public function test_admin_reservation_filter_rejects_a_reversed_arrival_date_range(): void
+    {
+        $this->actingAs($this->admin())
+            ->get(route('admin.reservations.index', [
+                'from' => today()->addDays(20)->toDateString(),
+                'to' => today()->addDays(10)->toDateString(),
+            ]))
+            ->assertSessionHasErrors([
+                'to' => 'The end date must be on or after the start date.',
+            ]);
+    }
+
     public function test_admin_can_assign_staff_roles_and_manage_guest_notes(): void
     {
         $guest = $this->guest('stays@example.com');

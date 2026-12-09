@@ -59,7 +59,15 @@ class ReservationController extends Controller
         $data = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:pending,confirmed,checked_in,checked_out,cancelled,no_show'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
         ]);
+        if (($data['from'] ?? null) !== null
+            && ($data['to'] ?? null) !== null
+            && $data['to'] < $data['from']) {
+            throw ValidationException::withMessages(['to' => 'The end date must be on or after the start date.']);
+        }
+
         $reservations = Reservation::with(['user', 'room', 'payments'])
             ->when($data['q'] ?? null, fn ($query, $term) => $query->where(function ($search) use ($term) {
                 $search->where('reference', 'like', '%'.$term.'%')
@@ -68,6 +76,8 @@ class ReservationController extends Controller
                     ->orWhereHas('user', fn ($users) => $users->where('name', 'like', '%'.$term.'%'));
             }))
             ->when($data['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
+            ->when($data['from'] ?? null, fn ($query, $from) => $query->whereDate('check_in', '>=', $from))
+            ->when($data['to'] ?? null, fn ($query, $to) => $query->whereDate('check_in', '<=', $to))
             ->latest()->paginate(20)->withQueryString();
 
         return view('admin.reservations.index', compact('reservations'));
