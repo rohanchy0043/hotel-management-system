@@ -481,6 +481,32 @@ class BookingFlowTest extends TestCase
         $this->assertSame('cleaning', $room->fresh()->status);
     }
 
+    public function test_admin_cannot_check_out_a_guest_with_an_outstanding_balance(): void
+    {
+        $guest = $this->guest();
+        $admin = $this->admin();
+        $room = Room::firstOrFail();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            $room->id,
+            today()->toDateString(),
+            today()->addDay()->toDateString(),
+            1,
+        );
+        $reservation->update(['status' => 'checked_in']);
+        $room->update(['status' => 'occupied']);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.reservations.update', $reservation), ['status' => 'checked_out'])
+            ->assertSessionHasErrors([
+                'status' => 'Record the outstanding payment before checking out.',
+            ]);
+
+        $this->assertSame('checked_in', $reservation->fresh()->status);
+        $this->assertSame('occupied', $room->fresh()->status);
+        $this->assertDatabaseCount('housekeeping_tasks', 0);
+    }
+
     public function test_dashboard_occupancy_excludes_rooms_out_of_service(): void
     {
         $rooms = Room::orderBy('id')->take(3)->get();
