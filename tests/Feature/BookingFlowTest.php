@@ -40,6 +40,19 @@ class BookingFlowTest extends TestCase
             ->assertSee('Choose room dates');
     }
 
+    public function test_public_guest_selectors_match_the_largest_active_room_capacity(): void
+    {
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('3 guests')
+            ->assertDontSee('4 guests');
+
+        $this->get(route('rooms.index'))
+            ->assertOk()
+            ->assertSee('id="filter-guests"', false)
+            ->assertSee('max="3"', false);
+    }
+
     public function test_guest_can_create_a_booking_and_receive_a_confirmation_email(): void
     {
         Mail::fake();

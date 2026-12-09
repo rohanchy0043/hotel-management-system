@@ -54,6 +54,7 @@ class RoomController extends Controller
             'rooms' => $rooms->paginate(9)->withQueryString(),
             'types' => RoomType::orderBy('name')->get(),
             'amenities' => Amenity::whereHas('rooms')->orderBy('name')->get(),
+            'maxGuestCount' => Room::where('is_active', true)->max('capacity') ?: 1,
         ]);
     }
 

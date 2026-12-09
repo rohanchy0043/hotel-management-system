@@ -23,7 +23,7 @@
                 <div class="room-search-fields">
                     <div class="field"><label for="filter-in">Check in</label><input id="filter-in" type="date" name="check_in" value="{{ request('check_in') }}" min="{{ today()->toDateString() }}" data-check-in="#filter-out"></div>
                     <div class="field"><label for="filter-out">Check out</label><input id="filter-out" type="date" name="check_out" value="{{ request('check_out') }}" min="{{ today()->addDay()->toDateString() }}"></div>
-                    <div class="field"><label for="filter-guests">Guests</label><input id="filter-guests" type="number" min="1" max="20" name="guests" value="{{ request('guests', 2) }}"></div>
+                    <div class="field"><label for="filter-guests">Guests</label><input id="filter-guests" type="number" min="1" max="{{ $maxGuestCount }}" name="guests" value="{{ min((int) request('guests', 2), $maxGuestCount) }}"></div>
                 </div>
                 <button class="button" type="submit">Find availability <span aria-hidden="true">→</span></button>
             </section>

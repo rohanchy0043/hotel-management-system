@@ -13,7 +13,7 @@
             <div class="booking-fields">
                 <div class="field"><label for="arrival">Check in</label><input id="arrival" name="check_in" type="date" min="{{ today()->toDateString() }}" value="{{ request('check_in') }}" data-check-in="#departure" required></div>
                 <div class="field"><label for="departure">Check out</label><input id="departure" name="check_out" type="date" min="{{ today()->addDay()->toDateString() }}" value="{{ request('check_out') }}" required></div>
-                <div class="field"><label for="guests">Guests</label><select id="guests" name="guests"><option value="1">1 guest</option><option value="2" selected>2 guests</option><option value="3">3 guests</option><option value="4">4 guests</option></select></div>
+                <div class="field"><label for="guests">Guests</label><select id="guests" name="guests">@for($guestCount = 1; $guestCount <= $maxGuestCount; $guestCount++)<option value="{{ $guestCount }}" @selected((int) request('guests', 2) === $guestCount)>{{ $guestCount }} {{ Str::plural('guest', $guestCount) }}</option>@endfor</select></div>
                 <button class="button" type="submit">Find a room <span aria-hidden="true">→</span></button>
             </div>
         </form>
