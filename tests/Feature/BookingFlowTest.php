@@ -473,6 +473,26 @@ class BookingFlowTest extends TestCase
             ->assertViewHas('occupancy', 100);
     }
 
+    public function test_dashboard_lists_guests_due_to_check_out_today(): void
+    {
+        $guest = $this->guest('departing-guest@example.com');
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->subDay()->toDateString(),
+            today()->toDateString(),
+            1,
+        );
+        $reservation->update(['status' => 'checked_in']);
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee("Today's departures", false)
+            ->assertSee($guest->name)
+            ->assertViewHas('checkOuts', fn ($checkOuts): bool => $checkOuts->contains('id', $reservation->id));
+    }
+
     public function test_guest_cannot_access_administration_but_admin_can(): void
     {
         $guest = $this->guest();

@@ -14,6 +14,13 @@
             <section class="admin-panel"><h2>Paid revenue · last 6 months</h2><canvas height="125" data-revenue-chart data-labels="{{ $chartLabels->toJson() }}" data-values="{{ $chartValues->toJson() }}"></canvas></section>
             <section class="admin-panel"><h2>Today's arrivals</h2>@forelse($checkIns as $arrival)<p style="padding:9px 0;border-bottom:1px solid var(--line);font-size:12px"><strong>{{ $arrival->guest_name ?? $arrival->user?->name ?? 'Guest' }}</strong> · {{ $arrival->room->name }}<br><span style="color:var(--muted)">{{ $arrival->reference }} · {{ $arrival->guests }} guests</span></p>@empty<p style="color:var(--muted);font-size:12px">No arrivals scheduled for today.</p>@endforelse</section>
         </div>
+        <section class="admin-panel" style="margin-bottom:15px"><div class="admin-top" style="margin-bottom:8px"><h2>Today's departures</h2><a class="text-link" href="{{ route('admin.reservations.index', ['from' => today()->toDateString(), 'to' => today()->toDateString()]) }}">View all →</a></div>
+            @forelse($checkOuts as $departure)
+                <p style="padding:9px 0;border-bottom:1px solid var(--line);font-size:12px"><strong>{{ $departure->guest_name ?? $departure->user?->name ?? 'Guest' }}</strong> · Room {{ $departure->room->number }}<br><span style="color:var(--muted)">{{ $departure->reference }} · {{ $departure->room->name }}</span></p>
+            @empty
+                <p style="color:var(--muted);font-size:12px">No departures scheduled for today.</p>
+            @endforelse
+        </section>
         <section class="admin-panel" style="margin-bottom:15px"><h2>Reservation calendar</h2><div data-reservation-calendar data-events-url="{{ route('admin.calendar.events') }}"></div></section>
         <section class="admin-panel"><div class="admin-top" style="margin-bottom:8px"><h2>Recent reservations</h2><a class="text-link" href="{{ route('admin.reservations.index') }}">All reservations →</a></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Reference</th><th>Guest</th><th>Room</th><th>Stay</th><th>Total</th><th>Status</th></tr></thead><tbody>
             @forelse($reservations as $reservation)<tr><td>{{ $reservation->reference }}</td><td>{{ $reservation->guest_name ?? $reservation->user?->name ?? 'Guest' }}</td><td>{{ $reservation->room->number }} · {{ $reservation->room->name }}</td><td>{{ $reservation->check_in->format('M j') }} – {{ $reservation->check_out->format('M j') }}</td><td>${{ number_format($reservation->total,2) }}</td><td><span class="status {{ $reservation->status }}">{{ str_replace('_',' ',$reservation->status) }}</span></td></tr>@empty<tr><td colspan="6">No reservations in the database yet.</td></tr>@endforelse
