@@ -2,9 +2,10 @@
 
 namespace Tests\Feature\Auth;
 
-use App\Models\User;
 use App\Models\Role;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -97,6 +98,29 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertGuest();
+    }
+
+    public function test_login_attempts_are_rate_limited(): void
+    {
+        $email = 'throttle@example.com';
+        $this->travelTo(now()->startOfSecond());
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->post('/login', [
+                'email' => $email,
+                'password' => 'wrong-password',
+            ])->assertSessionHasErrors(['email' => trans('auth.failed')]);
+        }
+
+        $this->post('/login', [
+            'email' => $email,
+            'password' => 'wrong-password',
+        ])->assertSessionHasErrors([
+            'email' => trans('auth.throttle', ['seconds' => 60, 'minutes' => 1]),
+        ]);
+
+        $this->assertGuest();
+        RateLimiter::clear(mb_strtolower($email).'|127.0.0.1');
     }
 
     public function test_users_can_logout(): void
