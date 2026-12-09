@@ -172,6 +172,25 @@ class BookingFlowTest extends TestCase
         }
     }
 
+    public function test_guest_cannot_book_more_people_than_the_room_can_accommodate(): void
+    {
+        $guest = $this->guest();
+        $room = Room::firstOrFail();
+
+        $this->actingAs($guest)
+            ->post(route('bookings.store'), [
+                'room_id' => $room->id,
+                'check_in' => today()->addDays(28)->toDateString(),
+                'check_out' => today()->addDays(30)->toDateString(),
+                'guests' => $room->capacity + 1,
+            ])
+            ->assertSessionHasErrors([
+                'guests' => 'The selected room does not have capacity for this party.',
+            ]);
+
+        $this->assertDatabaseCount('reservations', 0);
+    }
+
     public function test_rooms_under_housekeeping_are_not_available_for_same_day_arrival(): void
     {
         $room = Room::firstOrFail();
