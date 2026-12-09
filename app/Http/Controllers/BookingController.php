@@ -8,6 +8,7 @@ use App\Models\Room;
 use App\Services\BookingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -78,22 +79,29 @@ class BookingController extends Controller
 
     public function cancel(Request $request, string $reference): RedirectResponse
     {
-        $reservation = $request->user()->reservations()->where('reference', $reference)->firstOrFail();
-        if (! in_array($reservation->status, ['pending', 'confirmed'], true) || $reservation->check_in->isPast()) {
-            throw ValidationException::withMessages(['reservation' => 'This reservation can no longer be cancelled online. Please contact the hotel.']);
-        }
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:500']])['reason'] ?? null;
 
-        $reservation->update([
-            'status' => 'cancelled',
-            'cancellation_reason' => $request->validate(['reason' => ['nullable', 'string', 'max:500']])['reason'] ?? null,
-        ]);
-        ActivityLog::create([
-            'user_id' => $request->user()->id,
-            'action' => 'reservation.cancelled',
-            'subject_type' => $reservation::class,
-            'subject_id' => $reservation->id,
-            'metadata' => ['reference' => $reservation->reference],
-        ]);
+        DB::transaction(function () use ($request, $reference, $reason): void {
+            $reservation = $request->user()->reservations()
+                ->where('reference', $reference)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if (! in_array($reservation->status, ['pending', 'confirmed'], true) || $reservation->check_in->isPast()) {
+                throw ValidationException::withMessages(['reservation' => 'This reservation can no longer be cancelled online. Please contact the hotel.']);
+            }
+
+            $reservation->update([
+                'status' => 'cancelled',
+                'cancellation_reason' => $reason,
+            ]);
+            ActivityLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'reservation.cancelled',
+                'subject_type' => $reservation::class,
+                'subject_id' => $reservation->id,
+                'metadata' => ['reference' => $reservation->reference],
+            ]);
+        });
 
         return redirect()->route('account.show')->with('status', 'Reservation cancelled.');
     }

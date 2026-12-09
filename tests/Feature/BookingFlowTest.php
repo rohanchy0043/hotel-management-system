@@ -230,6 +230,27 @@ class BookingFlowTest extends TestCase
         $this->assertSame('cancelled', $reservation->fresh()->status);
     }
 
+    public function test_guest_cannot_cancel_a_reservation_after_check_in(): void
+    {
+        $guest = $this->guest();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->toDateString(),
+            today()->addDays(2)->toDateString(),
+            1,
+        );
+        $reservation->update(['status' => 'checked_in']);
+
+        $this->actingAs($guest)
+            ->post(route('bookings.cancel', $reservation->reference))
+            ->assertSessionHasErrors([
+                'reservation' => 'This reservation can no longer be cancelled online. Please contact the hotel.',
+            ]);
+
+        $this->assertSame('checked_in', $reservation->fresh()->status);
+    }
+
     public function test_guest_account_offers_a_review_for_a_completed_stay(): void
     {
         $guest = $this->guest();
