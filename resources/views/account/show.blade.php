@@ -11,7 +11,7 @@
             @forelse ($reservations as $reservation)
                 <article class="account-booking">
                     <div class="account-booking-top"><div><p class="eyebrow" style="margin-bottom:5px">{{ $reservation->reference }} · Room {{ $reservation->room->number }}</p><h3>{{ $reservation->room->name }}</h3><p style="margin:5px 0;color:var(--muted);font-size:12px">{{ $reservation->check_in->format('M j, Y') }} — {{ $reservation->check_out->format('M j, Y') }} · {{ $reservation->nights }} nights · {{ $reservation->guests }} guests</p></div><span class="status {{ $reservation->status }}">{{ str_replace('_', ' ', $reservation->status) }}</span></div>
-                    <div class="account-booking-actions"><span style="font-size:12px">Total ${{ number_format($reservation->total, 2) }}</span>
+                    <div class="account-booking-actions"><span style="font-size:12px">Total ${{ number_format($reservation->total, 2) }} · Paid ${{ number_format($reservation->paidAmount(), 2) }} · Balance due ${{ number_format($reservation->balanceDue(), 2) }}</span>
                         @if ($reservation->invoice)<a class="text-link" href="{{ route('invoices.download', $reservation->invoice->number) }}">Download invoice →</a>@endif
                         @if (in_array($reservation->status, ['pending', 'confirmed']) && $reservation->check_in->isFuture())
                             <form method="POST" action="{{ route('bookings.cancel', $reservation->reference) }}" onsubmit="return confirm('Cancel this reservation?')">@csrf<button type="submit">Cancel reservation</button></form>

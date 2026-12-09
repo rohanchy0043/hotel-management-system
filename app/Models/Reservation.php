@@ -45,6 +45,16 @@ class Reservation extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function paidAmount(): float
+    {
+        return (float) $this->payments->where('status', 'paid')->sum('amount');
+    }
+
+    public function balanceDue(): float
+    {
+        return max((float) $this->total - $this->paidAmount(), 0);
+    }
+
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class);

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\BookingLookupVerification;
 use App\Mail\ReservationConfirmation;
+use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Review;
 use App\Models\Role;
@@ -256,6 +257,32 @@ class BookingFlowTest extends TestCase
             ->get(route('account.show'))
             ->assertOk()
             ->assertDontSee('Submit review');
+    }
+
+    public function test_guest_account_shows_paid_amount_and_remaining_balance(): void
+    {
+        $guest = $this->guest();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->addDays(8)->toDateString(),
+            today()->addDays(10)->toDateString(),
+            1,
+        );
+        Payment::create([
+            'reservation_id' => $reservation->id,
+            'reference' => 'PAY-PARTIAL-001',
+            'amount' => 100,
+            'method' => 'cash',
+            'status' => 'paid',
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAs($guest)
+            ->get(route('account.show'))
+            ->assertOk()
+            ->assertSee('Paid $100.00')
+            ->assertSee('Balance due $219.00');
     }
 
     public function test_date_search_excludes_booked_rooms_and_booking_preview_is_available(): void
