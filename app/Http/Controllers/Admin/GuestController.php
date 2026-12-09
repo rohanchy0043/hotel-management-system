@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Guest;
+use App\Models\Reservation;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,8 +23,19 @@ class GuestController extends Controller
             }))
             ->withCount('reservations')
             ->latest()->paginate(20)->withQueryString();
+        $guestCheckoutReservations = Reservation::with('room')
+            ->whereNull('user_id')
+            ->whereNotNull('guest_email')
+            ->when($data['q'] ?? null, fn ($query, $term) => $query->where(function ($reservations) use ($term) {
+                $reservations->where('guest_name', 'like', '%'.$term.'%')
+                    ->orWhere('guest_email', 'like', '%'.$term.'%')
+                    ->orWhere('reference', 'like', '%'.$term.'%');
+            }))
+            ->latest('check_in')
+            ->paginate(20, ['*'], 'guest_checkout_page')
+            ->withQueryString();
 
-        return view('admin.guests.index', compact('guests'));
+        return view('admin.guests.index', compact('guests', 'guestCheckoutReservations'));
     }
 
     public function updateNotes(Request $request, User $user): RedirectResponse

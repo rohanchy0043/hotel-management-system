@@ -470,6 +470,29 @@ class BookingFlowTest extends TestCase
         $this->assertSame('receptionist', $staff->fresh()->role->slug);
     }
 
+    public function test_admin_guest_directory_includes_accountless_guest_reservations(): void
+    {
+        Mail::fake();
+        $room = Room::firstOrFail();
+        $this->post(route('bookings.store'), [
+            'room_id' => $room->id,
+            'check_in' => today()->addDays(80)->toDateString(),
+            'check_out' => today()->addDays(82)->toDateString(),
+            'guests' => 1,
+            'guest_name' => 'Walk In Guest',
+            'guest_email' => 'walkin-directory@example.com',
+            'guest_phone' => '+977 555 0140',
+        ])->assertRedirect(route('bookings.lookup'));
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.guests.index', ['q' => 'walkin-directory@example.com']))
+            ->assertOk()
+            ->assertSee('Guest checkout reservations')
+            ->assertSee('Walk In Guest')
+            ->assertSee('walkin-directory@example.com')
+            ->assertSee(Reservation::firstOrFail()->reference);
+    }
+
     public function test_only_admin_can_create_staff_accounts_and_new_staff_must_verify_email(): void
     {
         Notification::fake();
