@@ -146,7 +146,7 @@ class ReservationController extends Controller
     {
         abort_unless($request->user()->hasRole('admin', 'manager', 'receptionist'), 403);
         $data = $request->validate([
-            'amount' => ['required', 'numeric', 'gt:0', 'max:1000000'],
+            'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:1000000'],
             'method' => ['required', 'in:cash,bank_transfer'],
         ]);
 

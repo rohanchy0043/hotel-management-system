@@ -75,6 +75,27 @@ class PaymentFlowTest extends TestCase
         $this->assertDatabaseCount('payments', 0);
     }
 
+    public function test_payment_amount_cannot_include_fractional_cents(): void
+    {
+        $guest = $this->guest();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->addDays(25)->toDateString(),
+            today()->addDays(26)->toDateString(),
+            1,
+        );
+
+        $this->actingAs($this->staff())
+            ->post(route('admin.reservations.payment', $reservation), [
+                'amount' => '50.001',
+                'method' => 'cash',
+            ])
+            ->assertSessionHasErrors('amount');
+
+        $this->assertDatabaseCount('payments', 0);
+    }
+
     private function guest(string $email = 'payment-owner@example.com'): User
     {
         $user = User::factory()->create(['email' => $email]);
