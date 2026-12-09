@@ -16,7 +16,7 @@
                         @if (in_array($reservation->status, ['pending', 'confirmed']) && $reservation->check_in->isFuture())
                             <form method="POST" action="{{ route('bookings.cancel', $reservation->reference) }}" onsubmit="return confirm('Cancel this reservation?')">@csrf<button type="submit">Cancel reservation</button></form>
                         @endif
-                        @if ($reservation->status === 'checked_out' && !\App\Models\Review::where('reservation_id', $reservation->id)->exists())
+                        @if ($reservation->status === 'checked_out' && $reservation->review === null)
                             <form method="POST" action="{{ route('reviews.store') }}" style="display:flex;gap:8px;align-items:center">@csrf<input type="hidden" name="reservation_id" value="{{ $reservation->id }}"><select name="rating" required aria-label="Rating"><option value="">Rating</option>@for($i=5;$i>=1;$i--)<option value="{{ $i }}">{{ $i }} stars</option>@endfor</select><input name="body" placeholder="Share a few words (20+ characters)" minlength="20" maxlength="1500" required><button type="submit">Submit review</button></form>
                         @endif
                     </div>

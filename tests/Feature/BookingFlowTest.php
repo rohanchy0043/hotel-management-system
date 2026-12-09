@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\BookingLookupVerification;
 use App\Mail\ReservationConfirmation;
 use App\Models\Reservation;
+use App\Models\Review;
 use App\Models\Role;
 use App\Models\Room;
 use App\Models\User;
@@ -213,6 +214,48 @@ class BookingFlowTest extends TestCase
         $this->actingAs($guest)->post(route('bookings.cancel', $reservation->reference))
             ->assertRedirect(route('account.show'));
         $this->assertSame('cancelled', $reservation->fresh()->status);
+    }
+
+    public function test_guest_account_offers_a_review_for_a_completed_stay(): void
+    {
+        $guest = $this->guest();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->subDays(3)->toDateString(),
+            today()->subDay()->toDateString(),
+            1,
+        );
+        $reservation->update(['status' => 'checked_out']);
+
+        $this->actingAs($guest)
+            ->get(route('account.show'))
+            ->assertOk()
+            ->assertSee('Submit review');
+    }
+
+    public function test_guest_account_hides_the_review_form_after_a_review_is_submitted(): void
+    {
+        $guest = $this->guest();
+        $reservation = app(BookingService::class)->create(
+            $guest,
+            Room::firstOrFail()->id,
+            today()->subDays(3)->toDateString(),
+            today()->subDay()->toDateString(),
+            1,
+        );
+        $reservation->update(['status' => 'checked_out']);
+        Review::create([
+            'reservation_id' => $reservation->id,
+            'user_id' => $guest->id,
+            'rating' => 5,
+            'body' => 'A restful stay and thoughtful service.',
+        ]);
+
+        $this->actingAs($guest)
+            ->get(route('account.show'))
+            ->assertOk()
+            ->assertDontSee('Submit review');
     }
 
     public function test_date_search_excludes_booked_rooms_and_booking_preview_is_available(): void

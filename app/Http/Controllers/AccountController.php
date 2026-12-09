@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Hotel;
 use App\Models\Invoice;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class AccountController extends Controller
 {
@@ -15,7 +15,7 @@ class AccountController extends Controller
     {
         return view('account.show', [
             'user' => $request->user(),
-            'reservations' => $request->user()->reservations()->with(['room.type', 'payments', 'invoice'])->latest()->get(),
+            'reservations' => $request->user()->reservations()->with(['room.type', 'payments', 'invoice', 'review'])->latest()->get(),
         ]);
     }
 
