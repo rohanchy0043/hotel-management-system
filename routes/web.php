@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\GuestController;
 use App\Http\Controllers\Admin\HousekeepingController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ReservationController as AdminReservationController;
+use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\Admin\RoomController as AdminRoomController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\BookingController;
@@ -71,6 +72,11 @@ Route::prefix('admin/staff')->name('admin.staff.')->middleware(['auth', 'verifie
     Route::get('/', [StaffController::class, 'index'])->name('index');
     Route::post('/', [StaffController::class, 'store'])->name('store');
     Route::patch('/{user}/role', [StaffController::class, 'update'])->name('role.update');
+});
+
+Route::prefix('admin/reviews')->name('admin.reviews.')->middleware(['auth', 'verified', 'role:admin'])->group(function () {
+    Route::get('/', [AdminReviewController::class, 'index'])->name('index');
+    Route::patch('/{review}', [AdminReviewController::class, 'update'])->name('update');
 });
 
 Route::prefix('admin/housekeeping')->name('admin.housekeeping.')->middleware(['auth', 'verified', 'role:admin,manager,housekeeping'])->group(function () {
